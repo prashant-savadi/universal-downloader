@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Downloader</title>
+  <meta name="description" content="Resilient parallel video downloader – download multiple videos simultaneously at best quality." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Design Tokens ─────────────────────────────────────────────────── */
+    :root {
+      --bg:        #080f1e;
+      --surface:   #0f1c33;
+      --panel:     #131f35;
+      --panel2:    #192540;
+      --border:    #1e3050;
+      --primary:   #3b82f6;
+      --primary-d: #2563eb;
+      --success:   #10b981;
+      --danger:    #ef4444;
+      --warning:   #f59e0b;
+      --purple:    #a855f7;
+      --cyan:      #06b6d4;
+      --text:      #e2e8f0;
+      --muted:     #4e6987;
+      --muted2:    #7a94b3;
+      --radius:    10px;
+      --shadow:    0 8px 32px rgba(0,0,0,.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    /* ── Layout wrapper ────────────────────────────────────────────────── */
+    .page { max-width: 1200px; margin: 0 auto; }
+
+    /* ── Hero header ───────────────────────────────────────────────────── */
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .hero-title h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      background: linear-gradient(130deg, #60a5fa 0%, #a855f7 60%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -.5px;
+    }
+    .hero-title p {
+      font-size: .85rem;
+      color: var(--muted2);
+      margin-top: 3px;
+    }
+
+    /* ── Big completion counter ────────────────────────────────────────── */
+    .completion-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: .75rem 2rem;
+      box-shadow: var(--shadow);
+      min-width: 180px;
+    }
+    .completion-badge .fraction {
+      font-size: 2.25rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      background: linear-gradient(130deg, var(--success), var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .completion-badge .label {
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--muted2);
+      margin-top: 4px;
+    }
+
+    /* ── Stat chips row ────────────────────────────────────────────────── */
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-bottom: 1.5rem;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: .35rem 1rem;
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--muted2);
+    }
+    .chip .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-blue   { background: var(--primary); box-shadow: 0 0 6px var(--primary); }
+    .dot-green  { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .dot-red    { background: var(--danger);  box-shadow: 0 0 6px var(--danger);  }
+    .dot-yellow { background: var(--warning); box-shadow: 0 0 6px var(--warning); }
+    #wsChip .dot { background: var(--danger); transition: background .4s; }
+    #wsChip .dot.on { background: var(--success); box-shadow: 0 0 6px var(--success); }
+
+    /* ── Input card ────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.5rem;
+    }
+    label {
+      display: block;
+      font-size: .75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--muted2);
+      margin-bottom: .4rem;
+    }
+    textarea, input[type="number"] {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: .8rem 1rem;
+      font-family: 'Inter', monospace;
+      font-size: .9rem;
+      transition: border-color .2s;
+    }
+    textarea { height: 110px; resize: vertical; margin-bottom: 1rem; }
+    input[type="number"] { width: 120px; }
+    textarea:focus, input:focus { outline: none; border-color: var(--primary); }
+
+    .form-row { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; }
+    .form-group { display: flex; flex-direction: column; }
+
+    button {
+      flex: 1;
+      min-width: 160px;
+      background: linear-gradient(135deg, var(--primary), var(--purple));
+      color: #fff;
+      border: none;
+      padding: .8rem 1.5rem;
+      border-radius: 8px;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+      box-shadow: 0 4px 14px rgba(59,130,246,.35);
+      white-space: nowrap;
+    }
+    button:hover { opacity: .88; transform: translateY(-1px); }
+    button:active { opacity: 1; transform: translateY(1px); }
+    button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    /* ── Two-column work area ──────────────────────────────────────────── */
+    .work-area {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+    }
+    @media (max-width: 860px) { .work-area { grid-template-columns: 1fr; } }
+
+    /* ── Section panels ────────────────────────────────────────────────── */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: .9rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel2);
+      flex-shrink: 0;
+    }
+    .section-head h2 {
+      font-size: .9rem;
+      font-weight: 700;
+      letter-spacing: .02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-head .count-badge {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: .15rem .6rem;
+      font-size: .75rem;
+      font-weight: 600;
+      color: var(--muted2);
+    }
+    .section-body {
+      overflow-y: auto;
+      max-height: 520px;
+      padding: .5rem;
+      flex: 1;
+    }
+
+    /* ── Download cards ────────────────────────────────────────────────── */
+    .dl-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: .9rem 1rem;
+      margin-bottom: .5rem;
+      transition: border-color .3s;
+    }
+    .dl-card:last-child { margin-bottom: 0; }
+
+    /* Active card pulses its border */
+    .dl-card.active  { border-color: rgba(59,130,246,.45); }
+    .dl-card.done    { border-color: rgba(16,185,129,.3); }
+    .dl-card.failed  { border-color: rgba(239,68,68,.3); }
+    .dl-card.warning { border-color: rgba(245,158,11,.3); }
+
+    .dl-top {
+      display: flex;
+      align-items: flex-start;
+      gap: .6rem;
+      margin-bottom: .55rem;
+    }
+    .dl-url {
+      flex: 1;
+      font-size: .82rem;
+      color: var(--muted2);
+      word-break: break-all;
+      line-height: 1.4;
+    }
+    .dl-filename {
+      font-size: .83rem;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-all;
+      line-height: 1.4;
+      flex: 1;
+    }
+
+    /* Badge */
+    .badge {
+      display: inline-block;
+      padding: .2rem .65rem;
+      border-radius: 999px;
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .b-pending   { background:rgba(78,105,135,.2);  color:#7a94b3; }
+    .b-active    { background:rgba(59,130,246,.18); color:#60a5fa; }
+    .b-fallback  { background:rgba(245,158,11,.18); color:#fbbf24; }
+    .b-done      { background:rgba(16,185,129,.18); color:#34d399; }
+    .b-failed    { background:rgba(239,68,68,.18);  color:#f87171; }
+
+    /* Progress bar */
+    .dl-bar-row {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      margin-bottom: .4rem;
+    }
+    .bar-track {
+      flex: 1;
+      height: 7px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      width: 0%;
+      background: var(--primary);
+      transition: width .4s ease, background .3s;
+    }
+    .bar-pct {
+      min-width: 42px;
+      text-align: right;
+      font-size: .78rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted2);
+    }
+
+    /* Meta row */
+    .dl-meta {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      font-size: .75rem;
+      color: var(--muted2);
+    }
+    .dl-meta span { display: flex; align-items: center; gap: 4px; }
+    .meta-icon { font-style: normal; }
+
+    /* ── Completed item (compact) ──────────────────────────────────────── */
+    .done-card {
+      background: var(--panel);
+      border: 1px solid rgba(16,185,129,.25);
+      border-radius: var(--radius);
+      padding: .75rem 1rem;
+      margin-bottom: .5rem;
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+    }
+    .done-card:last-child { margin-bottom: 0; }
+    .done-icon  { font-size: 1.1rem; flex-shrink: 0; }
+    .done-info  { flex: 1; min-width: 0; }
+    .done-name  {
+      font-size: .83rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .done-sub   { font-size: .74rem; color: var(--muted2); margin-top: 2px; word-break: break-all; }
+    .done-size  {
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--success);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ── Empty state ───────────────────────────────────────────────────── */
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 1rem;
+      color: var(--muted);
+      font-size: .85rem;
+      gap: .5rem;
+    }
+    .empty-icon { font-size: 2rem; }
+
+    /* ── Toast ─────────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: .9rem 1.5rem;
+      font-size: .88rem;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .3s, transform .3s;
+      transform: translateY(8px);
+      max-width: 340px;
+      z-index: 999;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── Hero ─────────────────────────────────────────────────────────── -->
+  <div class="hero">
+    <div class="hero-title">
+      <h1>⚡ Universal Downloader</h1>
+      <p>All URLs download <strong>in parallel</strong> at maximum thread capacity.</p>
+    </div>
+    <div class="completion-badge">
+      <div class="fraction" id="fracDisplay">0 / 0</div>
+      <div class="label">Files Completed</div>
+    </div>
+  </div>
+
+  <!-- ── Stats ─────────────────────────────────────────────────────────── -->
+  <div class="stats-row">
+    <div class="chip" id="wsChip">
+      <span class="dot" id="wsDot"></span>
+      <span id="wsLabel">Connecting…</span>
+    </div>
+    <div class="chip"><span class="dot dot-blue"></span>  <span id="cActive">0</span>&nbsp;active</div>
+    <div class="chip"><span class="dot dot-green"></span> <span id="cDone">0</span>&nbsp;completed</div>
+    <div class="chip"><span class="dot dot-red"></span>   <span id="cFail">0</span>&nbsp;failed</div>
+    <div class="chip"><span class="dot dot-yellow"></span><span id="cTotal">0</span>&nbsp;total</div>
+  </div>
+
+  <!-- ── Input card ────────────────────────────────────────────────────── -->
+  <div class="card">
+    <label for="urlInput">Video URLs — one per line</label>
+    <textarea id="urlInput"
+      placeholder="https://youtube.com/watch?v=&#10;https://vimeo.com/&#10;https://twitter.com/…"></textarea>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="wInput">Max parallel workers</label>
+        <input type="number" id="wInput" min="1" max="64" value="8" />
+      </div>
+      <button id="startBtn" onclick="startDownload()">▶ Start Parallel Downloads</button>
+    </div>
+  </div>
+
+  <!-- ── Work area: In-Progress (left) | Completed (right) ─────────────── -->
+  <div class="work-area" id="workArea" style="display:none;">
+
+    <!-- LEFT: In Progress -->
+    <div class="section" id="secActive">
+      <div class="section-head">
+        <h2>⬇ In Progress <span class="count-badge" id="hActive">0</span></h2>
+      </div>
+      <div class="section-body" id="listActive">
+        <div class="empty"><span class="empty-icon">🕐</span>No active downloads yet.</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Completed -->
+    <div class="section" id="secDone">
+      <div class="section-head">
+        <h2>✅ Completed <span class="count-badge" id="hDone">0</span></h2>
+      </div>
+      <div class="section-body" id="listDone">
+        <div class="empty"><span class="empty-icon">📭</span>Completed files appear here.</div>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /.page -->
+
+<div id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const jobs      = {};   // url → full state object
+let totalUrls   = 0;    // submitted so far
+let ws;
+
+// ── WebSocket ──────────────────────────────────────────────────────────────
+function connectWS() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+
+  ws.onopen = () => {
+    document.getElementById('wsDot').classList.add('on');
+    document.getElementById('wsLabel').textContent = 'Connected';
+  };
+  ws.onclose = () => {
+    document.getElementById('wsDot').classList.remove('on');
+    document.getElementById('wsLabel').textContent = 'Reconnecting…';
+    setTimeout(connectWS, 3000);
+  };
+  ws.onerror = () => ws.close();
+
+  ws.onmessage = (evt) => {
+    const data = JSON.parse(evt.data);
+
+    if (data.event === 'batch_complete') {
+      showToast(`✅ Batch finished — ${data.succeeded}/${data.total} succeeded` +
+                (data.failed ? ` · ${data.failed} failed` : ''));
+      document.getElementById('startBtn').disabled = false;
+      refreshCounters();
+      return;
+    }
+
+    if (data.url) {
+      applyUpdate(data);
+      refreshCounters();
+    }
+  };
+}
+connectWS();
+
+// ── Start downloads ────────────────────────────────────────────────────────
+function startDownload() {
+  const text    = document.getElementById('urlInput').value;
+  const workers = parseInt(document.getElementById('wInput').value) || 8;
+  const urls    = text.split('\n').map(u => u.trim()).filter(Boolean);
+
+  if (!urls.length)              { showToast('⚠ No URLs entered.'); return; }
+  if (ws.readyState !== 1)       { showToast('⚠ WebSocket not ready.'); return; }
+
+  document.getElementById('workArea').style.display = 'grid';
+  document.getElementById('startBtn').disabled = true;
+
+  urls.forEach(url => {
+    if (!jobs[url]) {
+      totalUrls++;
+      jobs[url] = {
+        url, status: 'pending', percentage: 0,
+        speed: '-', eta: '-',
+        downloaded_str: '?', total_str: '?',
+        filename: '', lastUpdate: Date.now()
+      };
+      ensureActiveCard(url);
+    }
+  });
+
+  refreshCounters();
+
+  fetch('/api/download', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ urls, output_dir: '', max_workers: workers })
+  }).then(r => r.json())
+    .then(d => showToast(`🚀 ${d.message}`))
+    .catch(() => {
+      showToast('❌ Failed to reach server.');
+      document.getElementById('startBtn').disabled = false;
+    });
+}
+
+// ── Apply an incoming progress update ─────────────────────────────────────
+function applyUpdate(data) {
+  const url = data.url;
+  if (!jobs[url]) {
+    totalUrls++;
+    jobs[url] = { url, status: 'pending', percentage: 0, speed: '-', eta: '-',
+                  downloaded_str: '?', total_str: '?', filename: '', lastUpdate: 0 };
+  }
+
+  const prev = jobs[url];
+  Object.assign(jobs[url], data, { lastUpdate: Date.now() });
+
+  const isNowDone   = ['completed'].includes(data.status);
+  const isNowFailed = data.status === 'failed';
+  const wasActive   = !['completed','failed'].includes(prev.status);
+
+  if (isNowDone || isNowFailed) {
+    // Move to completed / failed section
+    removeActiveCard(url);
+    upsertDoneCard(url, isNowFailed);
+  } else {
+    // Stay in active section – update or create card, bubble to top
+    ensureActiveCard(url);
+    updateActiveCard(url);
+    bubbleToTop(url);
+  }
+}
+
+// ── Active section helpers ─────────────────────────────────────────────────
+function activeCardId(url) { return 'ac-' + safeKey(url); }
+
+function ensureActiveCard(url) {
+  const id = activeCardId(url);
+  if (document.getElementById(id)) return;
+
+  // Remove empty state placeholder
+  const list = document.getElementById('listActive');
+  const empty = list.querySelector('.empty');
+  if (empty) empty.remove();
+
+  const j   = jobs[url];
+  const div = document.createElement('div');
+  div.id    = id;
+  div.className = 'dl-card';
+  div.dataset.url = url;
+  div.innerHTML = activeCardHTML(url, j);
+  list.prepend(div);  // newest at top
+}
+
+function activeCardHTML(url, j) {
+  const shortUrl = url.length > 60 ? url.slice(0, 60) + '…' : url;
+  const badgeCls = statusBadgeCls(j.status);
+  const barColor = statusBarColor(j.status);
+  const sizeStr  = sizeLabel(j.downloaded_str, j.total_str);
+
+  return `
+    <div class="dl-top">
+      <div class="dl-url" title="${esc(url)}">${esc(shortUrl)}</div>
+      <span class="badge ${badgeCls}" id="bdg-${safeKey(url)}">${fmtStatus(j.status)}</span>
+    </div>
+    <div class="dl-bar-row">
+      <div class="bar-track">
+        <div class="bar-fill" id="bar-${safeKey(url)}"
+             style="width:${j.percentage}%;background:${barColor}"></div>
+      </div>
+      <div class="bar-pct" id="pct-${safeKey(url)}">${j.percentage.toFixed(1)}%</div>
+    </div>
+    <div class="dl-meta">
+      <span><i class="meta-icon">📦</i> <span id="sz-${safeKey(url)}">${sizeStr}</span></span>
+      <span><i class="meta-icon">⚡</i> <span id="spd-${safeKey(url)}">${esc(j.speed)}</span></span>
+      <span><i class="meta-icon">⏱</i> <span id="eta-${safeKey(url)}">${esc(j.eta)}</span></span>
+    </div>`;
+}
+
+function updateActiveCard(url) {
+  const j   = jobs[url];
+  const key = safeKey(url);
+
+  const bar = document.getElementById(`bar-${key}`);
+  const pct = document.getElementById(`pct-${key}`);
+  const bdg = document.getElementById(`bdg-${key}`);
+  const sz  = document.getElementById(`sz-${key}`);
+  const spd = document.getElementById(`spd-${key}`);
+  const eta = document.getElementById(`eta-${key}`);
+  const card= document.getElementById(activeCardId(url));
+
+  if (!bar) return;   // card not rendered yet
+
+  const p = Math.min(100, Math.max(0, j.percentage));
+  bar.style.width      = `${p}%`;
+  bar.style.background = statusBarColor(j.status);
+  pct.textContent      = `${p.toFixed(1)}%`;
+  bdg.textContent      = fmtStatus(j.status);
+  bdg.className        = `badge ${statusBadgeCls(j.status)}`;
+  sz.textContent       = sizeLabel(j.downloaded_str, j.total_str);
+  spd.textContent      = j.speed || '-';
+  eta.textContent      = j.eta   || '-';
+
+  // Update card border class
+  card.className = `dl-card ${cardCls(j.status)}`;
+}
+
+function bubbleToTop(url) {
+  const list = document.getElementById('listActive');
+  const card = document.getElementById(activeCardId(url));
+  if (card && list.firstChild !== card) list.prepend(card);
+}
+
+function removeActiveCard(url) {
+  const el = document.getElementById(activeCardId(url));
+  if (el) el.remove();
+  const list = document.getElementById('listActive');
+  if (!list.querySelector('.dl-card')) {
+    list.innerHTML = '<div class="empty"><span class="empty-icon">✔</span>All caught up!</div>';
+  }
+}
+
+// ── Completed section helpers ──────────────────────────────────────────────
+function doneCardId(url) { return 'dc-' + safeKey(url); }
+
+function upsertDoneCard(url, isFailed) {
+  const j    = jobs[url];
+  const id   = doneCardId(url);
+  let card   = document.getElementById(id);
+  const list = document.getElementById('listDone');
+
+  const empty = list.querySelector('.empty');
+  if (empty) empty.remove();
+
+  const icon     = isFailed ? '❌' : '✅';
+  const nameText = j.filename || shortenUrl(url);
+  const size     = isFailed ? 'failed' : (j.total_str !== '?' ? j.total_str : j.downloaded_str);
+  const sizeStyle= isFailed ? 'color:var(--danger)' : '';
+  const shortUrl = url.length > 70 ? url.slice(0, 70) + '…' : url;
+
+  const html = `
+    <span class="done-icon">${icon}</span>
+    <div class="done-info">
+      <div class="done-name" title="${esc(nameText)}">${esc(nameText)}</div>
+      <div class="done-sub"  title="${esc(url)}">${esc(shortUrl)}</div>
+    </div>
+    <div class="done-size" style="${sizeStyle}">${esc(size)}</div>`;
+
+  if (card) {
+    card.innerHTML = html;
+    return;
+  }
+
+  card = document.createElement('div');
+  card.id        = id;
+  card.className = 'done-card';
+  card.innerHTML = html;
+  list.prepend(card);   // newest at top
+}
+
+// ── Counter refresh ────────────────────────────────────────────────────────
+function refreshCounters() {
+  let active = 0, done = 0, failed = 0;
+  for (const j of Object.values(jobs)) {
+    const s = j.status;
+    if (s === 'completed') done++;
+    else if (s === 'failed') failed++;
+    else active++;
+  }
+
+  const total = Object.keys(jobs).length;
+  document.getElementById('cActive').textContent = active;
+  document.getElementById('cDone').textContent   = done;
+  document.getElementById('cFail').textContent   = failed;
+  document.getElementById('cTotal').textContent  = total;
+
+  // Big fraction counter
+  document.getElementById('fracDisplay').textContent = `${done} / ${total}`;
+
+  // Section count badges
+  document.getElementById('hActive').textContent = active;
+  document.getElementById('hDone').textContent   = done + failed;
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function safeKey(url) {
+  return btoa(unescape(encodeURIComponent(url))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
+}
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+function shortenUrl(url) { return url.length > 55 ? url.slice(0, 55) + '…' : url; }
+
+function fmtStatus(s) { return (s || 'pending').replace(/_/g,' '); }
+
+function statusBadgeCls(s) {
+  if (!s || s === 'pending')                              return 'b-pending';
+  if (['downloading','recording','starting','processing'].includes(s)) return 'b-active';
+  if (s.includes('fallback'))                             return 'b-fallback';
+  if (s === 'completed')                                  return 'b-done';
+  if (s === 'failed')                                     return 'b-failed';
+  return 'b-pending';
+}
+
+function statusBarColor(s) {
+  if (['downloading','recording','starting','processing'].includes(s)) return 'var(--primary)';
+  if (s.includes('fallback'))   return 'var(--warning)';
+  if (s === 'completed')        return 'var(--success)';
+  if (s === 'failed')           return 'var(--danger)';
+  return 'var(--muted)';
+}
+
+function cardCls(s) {
+  if (['downloading','recording','starting','processing'].includes(s)) return 'active';
+  if (s.includes('fallback'))   return 'warning';
+  if (s === 'completed')        return 'done';
+  if (s === 'failed')           return 'failed';
+  return '';
+}
+
+function sizeLabel(dl, total) {
+  if (!dl || dl === '?') return total && total !== '?' ? `? / ${total}` : '?';
+  if (!total || total === '?') return dl;
+  if (dl === total) return total;
+  return `${dl} / ${total}`;
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+let _tt;
+function showToast(msg, ms = 4500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_tt);
+  _tt = setTimeout(() => el.classList.remove('show'), ms);
+}
+</script>
+</body>
+</html>
